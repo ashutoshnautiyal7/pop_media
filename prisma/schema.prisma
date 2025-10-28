@@ -1,0 +1,141 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+  directUrl = env("DIRECT_URL")
+}
+
+enum UserRole {
+  CREATOR
+  BRAND
+}
+
+model User {
+  id        String   @id @default(uuid())
+  email     String   @unique
+  password  String
+  name      String
+  role      UserRole
+  imageUrl  String?
+
+  // Creator fields (only used if role is CREATOR)
+  platform      String? // "Instagram", "TikTok", etc.
+  followers     Int     @default(0)
+
+  // Brand fields (only used if role is BRAND)
+  companyName   String?
+  
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  // Relations
+  campaigns     Campaign[]
+  links         Link[]
+  sales         Sale[]
+  commissions   Commission[]
+}
+
+// ============================================
+// CAMPAIGNS
+// ============================================
+
+model Campaign {
+  id            String   @id @default(uuid())
+  brandId       String
+  brand         User     @relation(fields: [brandId], references: [id])
+
+  name          String
+  description   String?
+  
+  // Commission (as percentage)
+  commissionRate Float   // e.g., 10.0 for 10%
+  
+  // Status
+  isActive      Boolean  @default(true)
+
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  // Relations
+  links         Link[]
+  sales         Sale[]
+}
+
+// ============================================
+// AFFILIATE LINKS
+// ============================================
+
+model Link {
+  id              String   @id @default(uuid())
+  
+  creatorId       String
+  creator         User     @relation(fields: [creatorId], references: [id])
+  campaignId      String
+  campaign        Campaign @relation(fields: [campaignId], references: [id])
+  
+  // Link details
+  shortCode       String   @unique // e.g., "abc123"
+  originalUrl     String   // Brand's product URL
+  
+  // Stats
+  clickCount      Int      @default(0)
+  saleCount       Int      @default(0)
+  totalRevenue    Float    @default(0.0)
+
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  // Relations
+  sales           Sale[]
+}
+
+// ============================================
+// SALES
+// ============================================
+
+model Sale {
+  id              String   @id @default(uuid())
+  
+  creatorId       String
+  creator         User     @relation(fields: [creatorId], references: [id])
+  linkId          String
+  link            Link     @relation(fields: [linkId], references: [id])
+  campaignId      String
+  campaign        Campaign @relation(fields: [campaignId], references: [id])
+
+  // Order details
+  orderId         String   @unique
+  orderTotal      Float
+  orderDate       DateTime @default(now())
+  
+  // Commission
+  commissionAmount Float
+
+  createdAt       DateTime @default(now())
+}
+
+// ============================================
+// COMMISSIONS
+// ============================================
+
+enum PaymentStatus {
+  PENDING
+  PAID
+}
+
+model Commission {
+  id              String        @id @default(uuid())
+  
+  creatorId       String
+  creator         User          @relation(fields: [creatorId], references: [id])
+  
+  amount          Float
+  status          PaymentStatus @default(PENDING)
+  
+  createdAt       DateTime      @default(now())
+  paidAt          DateTime?
+}
